@@ -1,0 +1,8 @@
+{
+  "requestFramePermissions": [
+    "microphone",
+    "geolocation"
+  ],
+  "name": "Al-Ma'rifa: The Ummah's Compass",
+  "description": "Authenticated scholarly triangulation, Voice-AI guidance, and a dynamic Wazaif library for the Global Muslim community."
+}
