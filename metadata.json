@@ -1,8 +1,9 @@
 {
   "requestFramePermissions": [
+    "camera",
     "microphone",
     "geolocation"
   ],
-  "name": "Al-Ma'rifa: The Ummah's Compass",
-  "description": "Authenticated scholarly triangulation, Voice-AI guidance, and a dynamic Wazaif library for the Global Muslim community."
+  "name": "Al-Ma'rifa Sovereign Nexus",
+  "description": "Supreme scholarly triangulation, Virtual Majalis with Audio-Visual Facilities, and Islamic Heritage VR Gallery."
 }

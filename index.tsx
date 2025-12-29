@@ -1,409 +1,555 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
-import { 
-  GoogleGenAI, 
-  Modality
-} from "@google/genai";
+import { GoogleGenAI } from "@google/genai";
 
-// --- Al-Ma'rifa Core Config ---
+// --- Constants & Config ---
 const MODELS = {
   scholar: 'gemini-3-pro-preview',
+  utility: 'gemini-3-flash-preview',
 };
 
-const QARIS = [
-  { id: 'ar.alafasy', name: 'Mishary Alafasy' },
-  { id: 'ar.minshawi', name: 'Siddiq Al-Minshawi' },
-  { id: 'ar.husary', name: 'Khalil Al-Husary' },
-  { id: 'ar.shuraym', name: 'Saud Al-Shuraim' },
-  { id: 'ar.sudais', name: 'Abdul Rahman Al-Sudais' }
+const SECT_MATRIX: Record<string, string[]> = {
+  Sunni: ["حنفی", "شافعی", "مالکی", "حنبلی", "اہلِ حدیث"],
+  Shia: ["جعفری (اثنا عشری)", "اسماعیلی", "زیدی"],
+  General: ["علمی و تقابلی"]
+};
+
+const QARI_LIST = [
+  { id: 'ar.alafasy', name: 'مشاری راشد العفاسی' },
+  { id: 'ar.menshawi', name: 'محمد صدیق المنشاوی' },
+  { id: 'ar.abdulbasitmurattal', name: 'عبد الباسط عبد الصمد' },
+  { id: 'ar.hussary', name: 'محمود خلیل الحصری' }
 ];
 
-const PARA_NAMES_EN = ["Alif Lam Meem", "Sayaqool", "Tilkal Rusul", "Lan Tanalu", "Wal Muhsanat", "La Yuhibbullah", "Wa Iz Samiu", "Wa'lamu", "Qala'l Mala", "Wa'lamu", "Ya'tazirun", "Wa Ma Min Daabbah", "Wa Ma Ubarriu", "Alif Lam Ra", "Subhanallazi", "Qala Alam", "Iqtaraba Linnasi", "Qad Aflaha", "Wa Qad Aflaha", "Wa Qalallazina", "Aman Khalaqa", "Utlu Ma Uhiya", "Wa Man Yaqnut", "Wa Ma Liya", "Faman Azlam", "Ilayhi Yuraddu", "Ha Meem", "Qala Fama Khatbukum", "Qad Sami Allah", "Tabarakallazi", "Amma Yatasa'alun"];
-const PARA_NAMES_UR = ["الف لام میم", "سیقول", "تلک الرسل", "لن تنالو", "والحصنات", "لا یحب اللہ", "و اذا سمعو", "و اعلمو", "قال الملا", "و اعلمو", "یعتذرون", "و ما من دابۃ", "و ما ابرئ", "الف لام را", "سبحان الذی", "قال الم", "اقترب للناس", "قد افلح", "و قال الذین", "امن خلق", "اتل ما اوحی", "و من یقنت", "و ما لی", "فمن اظلم", "الیہ یرد", "حم", "قال فما خطبکم", "قد سمع اللہ", "تبارک الذی", "عم یتساءلون"];
+const PARA_NAMES_UR = [
+  "الف لام میم", "سیقول", "تلک الرسل", "لن تنالوا", "والمحصنات", "لا یحب اللہ", "واذا سمعوا", "ولو اننا", "قال الملاء", "واعلموا",
+  "یعتذرون", "ومامن دابۃ", "وما ابرئ", "الر", "سبحان الذی", "قال الم", "اقترب", "قد افلح", "وقال الذین", "امن خلق",
+  "اتل ما اوحی", "ومن یقنت", "وما لی", "فمن اظلم", "الیہ یرد", "حم", "قال فما خطبکم", "قد سمع اللہ", "تبارک الذی", "عم یتساءلون"
+];
 
-const SECTS = {
-  Sunni: { 
-    en: "Sunni", ur: "سنی", 
-    fiqhs: ["Hanafi", "Shafi'i", "Maliki", "Hanbali", "Ahl-e-Hadith"], 
-    sources: "Sihah Sittah (Pakistani & Classical)",
-    editions: { en: "en.sahih", ur: "ur.ahmedali" } // Maulana Ahmed Ali Lahori
-  },
-  Shia: { 
-    en: "Shia", ur: "شیعہ", 
-    fiqhs: ["Jafari (Sistani)", "Jafari (Khamenei)", "Ismaili", "Zaydi"], 
-    sources: "Al-Kutub al-Arba'ah (Pakistani & Classical)",
-    editions: { en: "en.ahmedali", ur: "ur.jawad-naqvi" } // Allama Jawad Naqvi
-  },
-  Other: { 
-    en: "Comparative", ur: "تقابلی", 
-    fiqhs: ["Universal/Comparative"], 
-    sources: "Academic Sources",
-    editions: { en: "en.sahih", ur: "ur.ahmedali" }
-  }
-};
-
-const UI_TEXT = {
-  en: {
-    app_name: "Al-Ma'rifa", tagline: "The Nexus of Islamic Wisdom",
-    home: "Gate", quran: "Quran", scholar: "Alim AI", wazaif: "Wazaif", tools: "Tools", hadith: "Hadith",
-    loading: "Consulting Manuscripts...", juz_title: "Paras", surah_title: "Surahs",
-    report_btn: "Get Report", taqreer: "Scholarly Report", search: "Search", seek: "Seek",
-    back: "Back", namaz: "Prayer Times", qibla: "Qibla",
-    method_label: "Salah Method", method_desc: "Step-by-step Namaz guide per your Fiqh.",
-    disclaimer: "ACADEMIC NOTICE: For binding Fatwas, consult a physical Mufti.",
-    source_label: "Sources", procedure_label: "Methodology",
-    history_label: "History", report_desc: "Summary of your study journey.",
-    loc_acquiring: "Locating Seeker...", loc_default: "Makkah",
-    quota_error: "API Quota Exhausted. Connect a paid key.",
-    station_label: "Your Current Station",
-    namaz_labels: { Fajr: "Fajr", Dhuhr: "Dhuhr", Asr: "Asr", Maghrib: "Maghrib", Isha: "Isha" }
-  },
-  ur: {
-    app_name: "المعرفہ", tagline: "اسلامی حکمت کا مرکز",
-    home: "گیٹ", quran: "قرآن", scholar: "عالمِ دین", wazaif: "وظائف", tools: "معاونات", hadith: "حدیث",
-    loading: "تحقیق جاری ہے...", juz_title: "پارے", surah_title: "سورتیں",
-    report_btn: "رپورٹ لیں", taqreer: "علمی رپورٹ", search: "تلاش", seek: "طلب",
-    back: "واپس", namaz: "اوقاتِ نماز", qibla: "قبلہ رخ",
-    method_label: "طریقہ نماز", method_desc: "آپ کے فقہ کے مطابق نماز کا مکمل طریقہ۔",
-    disclaimer: "نوٹ: شرعی فیصلے کے لیے اپنے قریبی عالم سے رجوع کریں۔",
-    source_label: "ماخذ", procedure_label: "طریقہ کار",
-    history_label: "تاریخِ تحقیق", report_desc: "اپنے علمی سفر کا جائزہ لیں۔",
-    loc_acquiring: "مقام کی تلاش...", loc_default: "مکہ مکرمہ",
-    quota_error: "اے پی آئی کا کوٹہ ختم ہو گیا ہے۔",
-    station_label: "آپ کا موجودہ مقام",
-    namaz_labels: { Fajr: "فجر", Dhuhr: "ظہر", Asr: "عصر", Maghrib: "مغرب", Isha: "عشاء" }
-  }
-};
+const HIJRI_MONTHS_UR = ["محرم الحرام", "صفر المظفر", "ربیع الاول", "ربیع الثانی", "جمادی الاول", "جمادی الثانی", "رجب المرجب", "شعبان المعظم", "رمضان المبارک", "شوال المکرم", "ذوالقعدہ", "ذوالحجہ"];
 
 const AlMarifaApp = () => {
-  const [lang, setLang] = useState<'en' | 'ur'>('ur');
-  const [sect, setSect] = useState<string>('Sunni');
-  const [fiqh, setFiqh] = useState<string>('Hanafi');
-  const [activeTab, setActiveTab] = useState<'home' | 'quran' | 'scholar' | 'wazaif' | 'tools' | 'hadith'>('home');
-  const [expandedView, setExpandedView] = useState<'none' | 'report' | 'history' | 'qibla' | 'salahMethod'>('none');
+  // --- Core State ---
+  const [sect, setSect] = useState<string | null>(null);
+  const [fiqh, setFiqh] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<string>('home');
   const [loading, setLoading] = useState(false);
-  const [cityName, setCityName] = useState<string | null>(null);
-  const [qiblaDegree, setQiblaDegree] = useState<number | null>(null);
-  const [deviceHeading, setDeviceHeading] = useState<number>(0);
-  const [hasCompass, setHasCompass] = useState<boolean>(false);
-  const [history, setHistory] = useState<any[]>([]);
-  const [viewMode, setViewMode] = useState<'surah' | 'juz'>('surah');
-  const [surahs, setSurahs] = useState<any[]>([]);
-  const [currentContent, setCurrentContent] = useState<any>(null);
-  const [ayahs, setAyahs] = useState<any[]>([]);
-  const [selectedQari, setSelectedQari] = useState(QARIS[0].id);
-  const [playingAyah, setPlayingAyah] = useState<number | null>(null);
-  const [chatMessages, setChatMessages] = useState<any[]>([]);
-  const [chatInput, setChatInput] = useState('');
-  const [hadithQuery, setHadithQuery] = useState('');
-  const [hadithResult, setHadithResult] = useState<string | null>(null);
-  const [reportResult, setReportResult] = useState<string | null>(null);
-  const [salahMethodResult, setSalahMethodResult] = useState<string | null>(null);
+  const [showSectPicker, setShowSectPicker] = useState(false);
+
+  // --- Location & Time ---
   const [namazTimes, setNamazTimes] = useState<any>(null);
-  const [showQuotaError, setShowQuotaError] = useState(false);
+  const [hijriDate, setHijriDate] = useState<any>(null);
+  const [dailyReminder, setDailyReminder] = useState<string>("تحقیق جاری ہے...");
+  const [iftarCountdown, setIftarCountdown] = useState<string>("00:00:00");
+  const [adhanEnabled, setAdhanEnabled] = useState(false);
+  const [userCoords, setUserCoords] = useState<{lat: number, lng: number} | null>(null);
+
+  // --- Quran Player ---
+  const [surahList, setSurahList] = useState<any[]>([]);
+  const [currentContent, setCurrentContent] = useState<any>(null);
+  const [ayahData, setAyahData] = useState<{ arabic: any[], urdu: any[] }>({ arabic: [], urdu: [] });
+  const [selectedQari, setSelectedQari] = useState(QARI_LIST[0].id);
+  const [playingAyah, setPlayingAyah] = useState<number | null>(null);
+  const [recitationMode, setRecitationMode] = useState<'single' | 'repeat' | 'auto'>('auto');
+  const [volume, setVolume] = useState(0.8);
+
+  // --- AI & Search ---
+  const [queries, setQueries] = useState<Record<string, string>>({ hadith: '', scholar: '', taleem: '', wazaif: '' });
+  const [history, setHistory] = useState<Record<string, any[]>>({ hadith: [], scholar: [], taleem: [], wazaif: [] });
+  const [tafseers, setTafseers] = useState<Record<number, string>>({});
+  const [selectedFile, setSelectedFile] = useState<{data: string, mimeType: string, name: string} | null>(null);
+
+  // --- Hall & Qibla ---
+  const [activeHall, setActiveHall] = useState(false);
+  const [stream, setStream] = useState<MediaStream | null>(null);
+  const [compassHeading, setCompassHeading] = useState<number>(0);
+  const [qiblaAngle, setQiblaAngle] = useState<number>(0);
+  const [micEnabled, setMicEnabled] = useState(true);
+  const [videoEnabled, setVideoEnabled] = useState(true);
+  const [isRecording, setIsRecording] = useState(false);
+  const [hallMessages, setHallMessages] = useState<{user: string, text: string, time: string, role: string, isSpeaker?: boolean}[]>([]);
+  const [chatInput, setChatInput] = useState("");
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const t = UI_TEXT[lang];
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const ayahRefs = useRef<Record<number, HTMLDivElement | null>>({});
+
+  // --- Effects ---
+  useEffect(() => {
+    if (sect && fiqh) {
+      detectLocation();
+      fetchSurahList();
+      generateReminder();
+    }
+  }, [sect, fiqh]);
 
   useEffect(() => {
-    fetchSurahs();
-    detectLocation();
-    const handleOrientation = (e: any) => {
-      if (e.webkitCompassHeading !== undefined) {
-        setDeviceHeading(e.webkitCompassHeading);
-        setHasCompass(true);
-      } else if (e.alpha !== null) {
-        setDeviceHeading(360 - e.alpha);
-        setHasCompass(true);
-      }
-    };
-    window.addEventListener('deviceorientation', handleOrientation);
-    window.addEventListener('deviceorientationabsolute', handleOrientation);
-    const saved = localStorage.getItem('almarifa_v16_history');
-    if (saved) setHistory(JSON.parse(saved));
-    return () => {
-      window.removeEventListener('deviceorientation', handleOrientation);
-      window.removeEventListener('deviceorientationabsolute', handleOrientation);
-    };
-  }, [fiqh, sect]);
+    const ticker = setInterval(updateClocks, 1000);
+    return () => clearInterval(ticker);
+  }, [namazTimes, adhanEnabled]);
 
+  useEffect(() => {
+    if (chatEndRef.current) chatEndRef.current.scrollIntoView({ behavior: 'smooth' });
+  }, [hallMessages]);
+
+  useEffect(() => {
+    if (playingAyah !== null && ayahRefs.current[playingAyah]) {
+      ayahRefs.current[playingAyah]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [playingAyah]);
+
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.volume = volume;
+    }
+  }, [volume]);
+
+  useEffect(() => {
+    if (activeTab === 'qibla') {
+      const handleOrientation = (e: DeviceOrientationEvent) => {
+        let heading = 0;
+        if ((e as any).webkitCompassHeading !== undefined) {
+          heading = (e as any).webkitCompassHeading;
+        } else if (e.alpha !== null) {
+          heading = 360 - e.alpha;
+        }
+        setCompassHeading(heading);
+      };
+      window.addEventListener('deviceorientation', handleOrientation, true);
+      window.addEventListener('deviceorientationabsolute', handleOrientation, true);
+      return () => {
+        window.removeEventListener('deviceorientation', handleOrientation);
+        window.removeEventListener('deviceorientationabsolute', handleOrientation);
+      };
+    }
+  }, [activeTab]);
+
+  // --- Logic ---
   const detectLocation = () => {
     if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-          fetchNamazTimes(coords.lat, coords.lng);
-          calculateQibla(coords.lat, coords.lng);
-          fetchCityName(coords.lat, coords.lng);
-        },
-        () => {
-          const defaultLat = 21.4225;
-          const defaultLng = 39.8262;
-          fetchNamazTimes(defaultLat, defaultLng);
-          calculateQibla(defaultLat, defaultLng);
-          setCityName(t.loc_default);
-        },
-        { enableHighAccuracy: true, timeout: 15000 }
-      );
+      navigator.geolocation.getCurrentPosition((p) => {
+        const { latitude, longitude } = p.coords;
+        setUserCoords({ lat: latitude, lng: longitude });
+        fetchPrayers(latitude, longitude);
+        calculateQibla(latitude, longitude);
+      }, () => {
+        fetchPrayers(21.4225, 39.8262);
+        calculateQibla(21.4225, 39.8262);
+      });
     }
   };
 
-  const fetchCityName = async (lat: number, lng: number) => {
-    try {
-      const res = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=en`);
-      const data = await res.json();
-      setCityName(data.city || data.locality || t.loc_default);
-    } catch (e) { setCityName(t.loc_default); }
+  const calculateQibla = (lat: number, lng: number) => {
+    const makkahLat = 21.4225;
+    const makkahLng = 39.8262;
+    const phi1 = lat * Math.PI / 180;
+    const phi2 = makkahLat * Math.PI / 180;
+    const deltaL = (makkahLng - lng) * Math.PI / 180;
+    const y = Math.sin(deltaL);
+    const x = Math.cos(phi1) * Math.tan(phi2) - Math.sin(phi1) * Math.cos(deltaL);
+    const q = Math.atan2(y, x) * 180 / Math.PI;
+    setQiblaAngle((q + 360) % 360);
   };
 
-  const fetchSurahs = async () => {
+  const fetchPrayers = async (lat: number, lng: number) => {
+    try {
+      const method = sect === 'Shia' ? 8 : (fiqh?.includes('حنفی') ? 1 : 3);
+      const res = await fetch(`https://api.aladhan.com/v1/timings?latitude=${lat}&longitude=${lng}&method=${method}`);
+      const data = await res.json();
+      setNamazTimes(data.data.timings);
+      setHijriDate(data.data.date.hijri);
+    } catch {}
+  };
+
+  const updateClocks = () => {
+    if (!namazTimes?.Maghrib) return;
+    const now = new Date();
+    const [h, m] = namazTimes.Maghrib.split(':').map(Number);
+    const target = new Date();
+    target.setHours(h, m, 0);
+    if (target < now) target.setDate(target.getDate() + 1);
+    const diff = target.getTime() - now.getTime();
+    const hh = Math.floor(diff / 3600000);
+    const mm = Math.floor((diff % 3600000) / 60000);
+    const ss = Math.floor((diff % 60000) / 1000);
+    setIftarCountdown(`${hh}:${mm.toString().padStart(2, '0')}:${ss.toString().padStart(2, '0')}`);
+  };
+
+  const generateReminder = async () => {
+    try {
+      const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+      const res = await ai.models.generateContent({
+        model: MODELS.utility,
+        contents: `اردو میں ایک بہت مختصر (8 الفاظ) اسلامی پیغام برائے ${fiqh}۔`
+      });
+      setDailyReminder(res.text || "اللہ کی یاد میں سکون ہے۔");
+    } catch {
+      setDailyReminder("نیک اعمال ہی بہترین ساتھی ہیں۔");
+    }
+  };
+
+  const handleAI = async (mode: string, text: string, ayah?: number) => {
+    if (!text && !ayah && !selectedFile) return;
+    setLoading(true);
+    try {
+      const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+      const systemInstruction = `آپ ایک ماہر اسلامی محقق ہیں۔ آپ کا مسلک ${sect} اور فقہ ${fiqh} ہے۔ جواب مکمل تفصیل کے ساتھ اردو میں دیں۔ طویل روایات اور پیچیدہ مسائل کی صورت میں ویب سرچ کا استعمال کریں اور علمی حوالہ جات پیش کریں۔ طویل روایات کا عمیق مطالعہ پیش کریں۔`;
+      
+      if (mode === 'tafseer' && ayah) {
+        const res = await ai.models.generateContent({
+          model: MODELS.scholar,
+          contents: `آیت نمبر ${ayah} کی جامع اور تفصیلی تفسیر فقہ ${fiqh} کے مطابق دیں۔`,
+          config: { systemInstruction, thinkingConfig: { thinkingBudget: 32768 } }
+        });
+        setTafseers(prev => ({ ...prev, [ayah]: res.text || "" }));
+      } else {
+        const parts: any[] = [{ text: text || "مفصل تجزیہ کریں۔" }];
+        if (selectedFile) parts.push({ inlineData: { data: selectedFile.data, mimeType: selectedFile.mimeType } });
+        
+        const res = await ai.models.generateContent({
+          model: MODELS.scholar,
+          contents: { parts },
+          config: { 
+            systemInstruction, 
+            tools: [{ googleSearch: {} }],
+            thinkingConfig: { thinkingBudget: 32768 }
+          }
+        });
+
+        const answer = res.text || "معذرت، تحقیق مکمل نہیں ہو سکی۔";
+        const sources = res.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+        
+        setHistory(prev => ({ 
+          ...prev, 
+          [mode]: [...(prev[mode] || []), { q: text || "دستاویز کا جائزہ", a: answer, sources }] 
+        }));
+        setSelectedFile(null);
+      }
+    } catch (e) {
+      alert("رابطے میں دشواری۔");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadQuran = async (type: 'surah' | 'para', n: number) => {
+    setLoading(true);
+    ayahRefs.current = {};
+    try {
+      let ar, ur;
+      if (type === 'surah') {
+        const res = await fetch(`https://api.alquran.cloud/v1/surah/${n}/editions/quran-uthmani,ur.jalandhry`);
+        const data = await res.json();
+        ar = data.data[0].ayahs; ur = data.data[1].ayahs;
+      } else {
+        const [r1, r2] = await Promise.all([
+          fetch(`https://api.alquran.cloud/v1/juz/${n}/quran-uthmani`),
+          fetch(`https://api.alquran.cloud/v1/juz/${n}/ur.jalandhry`)
+        ]);
+        const d1 = await r1.json(); const d2 = await r2.json();
+        ar = d1.data.ayahs; ur = d2.data.ayahs;
+      }
+      setAyahData({ arabic: ar, urdu: ur });
+      setCurrentContent({ type, n, name: type === 'surah' ? (surahList.find(s => s.number === n)?.name || 'سورت') : PARA_NAMES_UR[n-1] });
+    } catch {
+      alert("مواد دستیاب نہیں۔");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const playAyah = (num: number) => {
+    if (!audioRef.current) return;
+    setPlayingAyah(num);
+    audioRef.current.src = `https://cdn.islamic.network/quran/audio/128/${selectedQari}/${num}.mp3`;
+    audioRef.current.volume = volume;
+    audioRef.current.play();
+  };
+
+  const stopAudio = () => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+    }
+    setPlayingAyah(null);
+  };
+
+  const handleAudioEnd = () => {
+    if (recitationMode === 'repeat' && playingAyah !== null) {
+      playAyah(playingAyah);
+    } else if (recitationMode === 'auto' && playingAyah !== null) {
+      const idx = ayahData.arabic.findIndex(a => a.number === playingAyah);
+      if (idx < ayahData.arabic.length - 1) playAyah(ayahData.arabic[idx + 1].number);
+      else setPlayingAyah(null);
+    } else {
+      setPlayingAyah(null);
+    }
+  };
+
+  const startHall = async () => {
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      setStream(s);
+      setActiveHall(true);
+      setHallMessages([
+        { user: "سسٹم", text: "محفل فعال ہے۔ آپ 'منتظم' کے طور پر لاگ ان ہیں۔", time: "ابھی", role: "admin" },
+        { user: "طالب علم", text: "السلام علیکم، ایک طویل روایت کے بارے میں سوال ہے۔", time: "ابھی", role: "student" }
+      ]);
+      setTimeout(() => { if (videoRef.current) videoRef.current.srcObject = s; }, 500);
+    } catch {
+      alert("کیمرہ دستیاب نہیں۔");
+    }
+  };
+
+  const stopHall = () => {
+    stream?.getTracks().forEach(t => t.stop());
+    setStream(null);
+    setActiveHall(false);
+    setIsRecording(false);
+  };
+
+  const toggleMic = () => {
+    if (stream) {
+      stream.getAudioTracks().forEach(track => track.enabled = !micEnabled);
+    }
+    setMicEnabled(!micEnabled);
+  };
+
+  const toggleVideo = () => {
+    if (stream) {
+      stream.getVideoTracks().forEach(track => track.enabled = !videoEnabled);
+    }
+    setVideoEnabled(!videoEnabled);
+  };
+
+  const sendHallChat = async () => {
+    if (!chatInput.trim()) return;
+    const msg = { user: "آپ", text: chatInput, time: "ابھی", role: "منتظم", isSpeaker: true };
+    setHallMessages(prev => [...prev, msg]);
+    const input = chatInput;
+    setChatInput("");
+    try {
+      const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+      const res = await ai.models.generateContent({
+        model: MODELS.utility,
+        contents: `محفل میں منتظم نے کہا: "${input}"۔ طالب علم بن کر اردو میں مختصر جواب دیں۔`
+      });
+      setHallMessages(prev => [...prev, { user: "طالب علم", text: res.text || "سبحان اللہ۔", time: "ابھی", role: "student" }]);
+    } catch {}
+  };
+
+  const fetchSurahList = async () => {
     try {
       const res = await fetch('https://api.alquran.cloud/v1/surah');
       const data = await res.json();
-      setSurahs(data.data);
-    } catch (e) { console.error(e); }
+      setSurahList(data.data || []);
+    } catch {}
   };
 
-  const fetchNamazTimes = async (lat: number, lng: number) => {
-    try {
-      const method = fiqh.includes('Hanafi') ? 1 : 4;
-      const res = await fetch(`https://api.aladhan.com/v1/timings?latitude=${lat}&longitude=${lng}&method=${method}`);
-      const data = await res.json();
-      if (data?.data) setNamazTimes(data.data.timings);
-    } catch (e) { console.error(e); }
-  };
-
-  const calculateQibla = (lat: number, lng: number) => {
-    const kaabaLat = 21.4225 * Math.PI / 180;
-    const kaabaLng = 39.8262 * Math.PI / 180;
-    const myLat = lat * Math.PI / 180;
-    const myLng = lng * Math.PI / 180;
-    const y = Math.sin(kaabaLng - myLng);
-    const x = Math.cos(myLat) * Math.tan(kaabaLat) - Math.sin(myLat) * Math.cos(kaabaLng - myLng);
-    const degree = Math.atan2(y, x) * 180 / Math.PI;
-    setQiblaDegree((degree + 360) % 360);
-  };
-
-  const loadContent = async (type: 'surah' | 'juz', num: number) => {
-    setLoading(true);
-    try {
-      const currentSect = (SECTS as any)[sect];
-      const editions = ["quran-uthmani", currentSect.editions.en, currentSect.editions.ur];
-      let dataArray: any[] = [];
-      if (type === 'surah') {
-        const res = await fetch(`https://api.alquran.cloud/v1/surah/${num}/editions/${editions.join(',')}`);
-        const data = await res.json();
-        dataArray = data.data;
-      } else {
-        const results = await Promise.all(editions.map(ed => fetch(`https://api.alquran.cloud/v1/juz/${num}/${ed}`).then(r => r.json())));
-        dataArray = results.map(r => r.data);
-      }
-      if (dataArray?.length > 0) setAyahs(dataArray);
-      const name = type === 'surah' ? surahs.find(s => s.number === num)?.name : (lang === 'ur' ? PARA_NAMES_UR[num-1] : PARA_NAMES_EN[num-1]);
-      setCurrentContent({ name, englishName: type === 'surah' ? surahs.find(s => s.number === num)?.englishName : `Para ${num}`, number: num });
-      updateHistory('Quran', `Reading ${name}`);
-    } catch (e) { console.error(e); } finally { setLoading(false); }
-  };
-
-  const handleAIQuery = async (query: string, mode: 'scholar' | 'wazaif' | 'hadith' | 'report' | 'salahMethod') => {
-    if (!query.trim() && !['report', 'salahMethod'].includes(mode)) return;
-    setLoading(true);
-    if (mode === 'scholar') setChatMessages(prev => [...prev, { role: 'user', text: query }]);
-    if (!['report', 'salahMethod'].includes(mode)) updateHistory(mode.toUpperCase(), query);
-
-    try {
-      const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
-      const prompt = mode === 'report' ? "Provide a summary of my study progress." : mode === 'salahMethod' ? `Detailed Namaz guide for ${sect} ${fiqh} with Pakistani scholars references.` : query;
-      const response = await ai.models.generateContent({
-        model: MODELS.scholar,
-        contents: [{ parts: [{ text: prompt }] }],
-        config: { systemInstruction: `Expert Alim AI. Lang: ${lang}. Sect: ${sect}. Fiqh: ${fiqh}. 
-        CRITICAL: Integrate Pakistani scholars' viewpoints (e.g., Maulana Taqi Usmani, Maulana Ahmed Ali Lahori for Sunnis; Allama Jawad Naqvi, Zeeshan Jawadi for Shia). 
-        Provide specific scholarly citations and deep exegesis.` }
-      });
-      const text = response.text;
-      if (mode === 'scholar') setChatMessages(prev => [...prev, { role: 'model', text }]);
-      else if (mode === 'hadith') setHadithResult(text);
-      else if (mode === 'report') { setReportResult(text); setExpandedView('report'); }
-      else if (mode === 'salahMethod') { setSalahMethodResult(text); setExpandedView('salahMethod'); }
-      setShowQuotaError(false);
-    } catch (err: any) { 
-      if (err.message?.includes('429')) setShowQuotaError(true);
-    } finally { setLoading(false); }
-  };
-
-  const playRecitation = (ayahNumberInQuran: number) => {
-    if (audioRef.current) audioRef.current.pause();
-    const url = `https://cdn.islamic.network/quran/audio/128/${selectedQari}/${ayahNumberInQuran}.mp3`;
-    const audio = new Audio(url);
-    audioRef.current = audio;
-    setPlayingAyah(ayahNumberInQuran);
-    audio.play();
-    audio.onended = () => setPlayingAyah(null);
-  };
-
-  const explainAyah = (ayah: any) => {
-    const query = lang === 'ur' ? `آیت "${ayah.text}" کی مستند تفسیر پاکستانی علماء (جیسے مفتی تقی عثمانی یا علامہ جواد نقوی) کی روشنی میں بیان کریں۔` : `Explain the exegesis of verse: "${ayah.text}", incorporating Pakistani scholars like Taqi Usmani or Jawad Naqvi.`;
-    setActiveTab('scholar');
-    handleAIQuery(query, 'scholar');
-  };
-
-  const updateHistory = (type: string, detail: string) => {
-    const newItem = { type, detail, timestamp: new Date().toISOString() };
-    const newHistory = [newItem, ...history].slice(0, 30);
-    setHistory(newHistory);
-    localStorage.setItem('almarifa_v16_history', JSON.stringify(newHistory));
-  };
+  // --- Render ---
+  if (!sect || !fiqh || showSectPicker) {
+    return (
+      <div className="min-h-screen bg-[#020202] flex items-center justify-center p-8 urdu-text" dir="rtl">
+        <div className="w-full max-w-lg bg-[#011a15] border-2 border-[#d4af37]/40 p-12 rounded-[4rem] shadow-2xl text-center">
+          <h1 className="text-6xl font-black text-white mb-12 drop-shadow-lg">المعرفہ</h1>
+          <div className="space-y-6">
+            {!sect ? (
+              Object.keys(SECT_MATRIX).map(s => (
+                <button key={s} onClick={() => setSect(s)} className="w-full py-6 bg-black/40 border border-white/10 rounded-3xl text-white font-black hover:border-[#d4af37] transition-all text-2xl">{s}</button>
+              ))
+            ) : (
+              <div className="grid grid-cols-2 gap-4">
+                {SECT_MATRIX[sect].map(f => (
+                  <button key={f} onClick={() => { setFiqh(f); setShowSectPicker(false); }} className="p-6 bg-black/40 border border-white/10 rounded-2xl text-white text-xl hover:border-[#d4af37] font-bold">{f}</button>
+                ))}
+                <button onClick={() => setSect(null)} className="col-span-2 text-sm text-[#d4af37] mt-6 hover:underline font-black">واپس</button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className={`flex flex-col md:flex-row h-screen bg-[#050505] text-[#fefce8] overflow-hidden ${lang === 'ur' ? 'rtl font-urdu' : 'ltr font-sans'}`} dir={lang === 'ur' ? 'rtl' : 'ltr'}>
+    <div className="flex flex-col md:flex-row h-screen bg-black text-[#fefce8] overflow-hidden urdu-text" dir="rtl">
+      <audio ref={audioRef} onEnded={handleAudioEnd} />
       
-      {/* --- Sidebar (Desktop) / Bottom Nav (Mobile) --- */}
-      <nav className="w-full md:w-24 bg-[#021a15] border-t md:border-t-0 md:border-x border-[#d4af37]/20 flex flex-row md:flex-col items-center justify-around md:justify-start py-4 md:py-10 space-y-0 md:space-y-8 z-30 shadow-2xl order-last md:order-first">
-        <div onClick={() => setActiveTab('home')} className="hidden md:flex w-16 h-16 bg-[#9a3412] rounded-3xl items-center justify-center cursor-pointer border-2 border-[#d4af37] shadow-xl hover:scale-110 transition-all">
-          <span className="text-4xl font-black">ع</span>
-        </div>
-        {[
-          { id: 'quran', icon: '📖', label: t.quran },
-          { id: 'hadith', icon: '📚', label: t.hadith },
-          { id: 'scholar', icon: '👨‍🏫', label: t.scholar },
-          { id: 'tools', icon: '📜', label: t.tools }
-        ].map(item => (
-          <button key={item.id} onClick={() => setActiveTab(item.id as any)} className={`flex flex-col items-center justify-center transition-all ${activeTab === item.id ? 'text-[#d4af37] scale-110' : 'text-slate-500'}`}>
-            <span className="text-2xl md:text-3xl">{item.icon}</span>
-            <span className="text-[10px] md:text-[8px] font-black uppercase mt-1 tracking-widest">{(t as any)[item.id]}</span>
+      <nav className="w-full md:w-28 bg-[#011410] border-l border-[#d4af37]/20 flex flex-row md:flex-col items-center justify-around py-4 md:py-12 z-50">
+        {['home', 'quran', 'hadith', 'scholar', 'qibla', 'halls'].map((id) => (
+          <button key={id} onClick={() => { setActiveTab(id); setCurrentContent(null); stopHall(); stopAudio(); }} className={`flex flex-col items-center group transition-all duration-300 ${activeTab === id ? 'text-[#d4af37] scale-110' : 'text-slate-600'}`}>
+            <span className="text-4xl mb-2">{id === 'home' ? '🕌' : id === 'quran' ? '📖' : id === 'hadith' ? '📚' : id === 'scholar' ? '👨‍🏫' : id === 'qibla' ? '🧭' : '🏛️'}</span>
+            <span className="text-[9px] font-black uppercase tracking-widest">{id}</span>
           </button>
         ))}
-        <button onClick={() => setLang(l => l === 'en' ? 'ur' : 'en')} className="md:mt-auto w-10 h-10 rounded-full border border-[#d4af37]/40 flex items-center justify-center text-[10px] font-black hover:bg-[#d4af37] hover:text-black">
-          {lang === 'en' ? 'اردو' : 'EN'}
-        </button>
       </nav>
 
-      {/* --- Main Content --- */}
-      <div className="flex-1 flex flex-col overflow-hidden relative">
-        <header className="bg-[#022c22] border-b border-[#d4af37]/20 p-3 md:p-4 z-20 shadow-xl flex justify-between items-center px-4 md:px-10">
-          <div className="flex space-x-2 md:space-x-4 space-x-reverse">
-             <select value={sect} onChange={e => setSect(e.target.value)} className="bg-black text-[9px] px-3 md:px-6 py-2 rounded-full border border-[#d4af37]/40 text-white font-bold outline-none cursor-pointer">
-                {Object.keys(SECTS).map(s => <option key={s} value={s}>{(SECTS as any)[s][lang]}</option>)}
-             </select>
-             <select value={fiqh} onChange={e => setFiqh(e.target.value)} className="bg-black text-[9px] px-3 md:px-6 py-2 rounded-full border border-[#d4af37]/40 text-white font-bold outline-none cursor-pointer">
-                {(SECTS as any)[sect].fiqhs.map((f: string) => <option key={f} value={f}>{f}</option>)}
-             </select>
-          </div>
-          <div className="flex items-center space-x-3 md:space-x-6 space-x-reverse">
-             <div className="text-right">
-                <span className="text-[8px] md:text-[9px] font-black text-[#d4af37] block uppercase tracking-widest opacity-60">{t.station_label}</span>
-                <span className="text-sm md:text-lg font-serif font-black">{cityName || "..."}</span>
-             </div>
-             <button onClick={detectLocation} className="w-8 h-8 md:w-10 md:h-10 bg-black/40 rounded-full flex items-center justify-center border border-[#d4af37]/20">🔄</button>
-          </div>
+      <div className="flex-1 flex flex-col relative overflow-hidden bg-[radial-gradient(circle_at_center,_#011a15_0%,_#000_100%)]">
+        <header className="bg-black/60 backdrop-blur-xl border-b border-[#d4af37]/10 p-6 flex justify-between items-center px-12 z-40 shadow-2xl">
+           <button onClick={() => setShowSectPicker(true)} className="text-[10px] font-black border border-[#d4af37]/40 px-6 py-2 rounded-full text-[#d4af37] uppercase">{fiqh} / {sect}</button>
+           <div className="text-right">
+             <span className="text-[10px] text-[#d4af37] font-black tracking-widest">{hijriDate ? `${hijriDate.day} ${HIJRI_MONTHS_UR[parseInt(hijriDate.month.number)-1]}` : 'تارِیخ...'}</span>
+             <h2 className="text-3xl font-black tracking-tighter">المعرفہ</h2>
+           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto custom-scrollbar bg-black p-4 md:p-12">
+        <main className="flex-1 overflow-y-auto custom-scrollbar p-10 pb-40">
+          
           {activeTab === 'home' && (
-            <div className="max-w-7xl mx-auto space-y-8 md:space-y-16 animate-in">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-10">
-                <div className="bg-[#0b1c18] border-2 border-[#d4af37]/20 p-6 md:p-12 rounded-[2.5rem] md:rounded-[4rem] shadow-2xl flex flex-col items-center text-center manuscript-card relative overflow-hidden group">
-                  <h3 className="text-[#d4af37] font-black text-[10px] uppercase tracking-widest mb-4">{t.namaz}</h3>
-                  {namazTimes ? (
-                    <div className="grid grid-cols-3 md:grid-cols-5 gap-3 md:gap-6 w-full">
-                      {['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'].map(n => (
-                        <div key={n} className="flex flex-col items-center bg-black/60 p-3 md:p-5 rounded-2xl border border-[#d4af37]/10">
-                          <span className="text-[8px] font-black text-[#d4af37] mb-2 uppercase tracking-tighter">{(t.namaz_labels as any)[n]}</span>
-                          <span className="text-xs md:text-base font-black text-white">{namazTimes[n]}</span>
-                        </div>
-                      ))}
-                    </div>
-                  ) : <div className="text-sm opacity-50 italic">Acquiring timings...</div>}
-                </div>
-
-                <div className="bg-[#121212] border-2 border-[#d4af37]/20 p-6 md:p-12 rounded-[2.5rem] md:rounded-[4rem] shadow-2xl flex items-center justify-around md:justify-between cursor-pointer group" onClick={() => setExpandedView('qibla')}>
-                  <div className="relative w-28 h-28 md:w-40 md:h-40 rounded-full border-4 border-[#d4af37]/40 flex items-center justify-center">
-                    <div className="absolute w-1 h-20 md:h-28 transition-transform duration-1000" style={{transform: `rotate(${(qiblaDegree || 0) - deviceHeading}deg)`}}>
-                      <div className="w-6 h-6 md:w-8 md:h-8 bg-[#9a3412] rounded-full border-2 border-white shadow-2xl flex items-center justify-center text-[10px] -mt-3 relative z-10">🕋</div>
-                      <div className="flex-1 w-1 bg-gradient-to-b from-[#d4af37] to-transparent"></div>
-                    </div>
-                  </div>
-                  <div className="text-center md:text-right">
-                    <h3 className="text-[#d4af37] font-black text-[10px] uppercase tracking-widest mb-2">{t.qibla}</h3>
-                    <p className="text-3xl md:text-5xl font-serif font-black">{Math.round(qiblaDegree || 0)}°</p>
+            <div className="max-w-6xl mx-auto space-y-16 animate-in">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
+                <div className="bg-[#02211b]/80 p-12 rounded-[5rem] border border-[#d4af37]/30 shadow-2xl text-center relative overflow-hidden">
+                  <div className="flex flex-col items-center">
+                    <h3 className="text-[#d4af37] font-black text-xs uppercase tracking-[0.3em] mb-4">نماز کے اوقات</h3>
+                    {namazTimes ? (
+                      <div className="grid grid-cols-3 gap-4 w-full">
+                        {['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'].map(n => (
+                          <div key={n} className="p-4 bg-black/40 rounded-3xl border border-white/5">
+                            <span className="text-[9px] text-[#d4af37] font-black block">{n}</span>
+                            <span className="text-xl font-black">{namazTimes[n]}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : <span className="opacity-40 animate-pulse">لوڈ ہو رہا ہے...</span>}
                   </div>
                 </div>
+                <div className="bg-[#121212]/80 p-12 rounded-[5rem] border border-[#9a3412]/30 flex flex-col items-center justify-center text-center shadow-2xl">
+                  <span className="text-xs text-[#d4af37] mb-4 font-black uppercase tracking-[0.4em]">افطار کا وقت</span>
+                  <span className="text-8xl font-black tracking-tighter text-white drop-shadow-[0_0_20px_#fff3]">{iftarCountdown}</span>
+                  <p className="mt-8 text-2xl font-bold italic opacity-80">"{dailyReminder}"</p>
+                </div>
               </div>
-
-              <div className="text-center py-6 md:py-10 relative">
-                <h1 className="text-5xl md:text-[10rem] font-serif font-black text-[#fefce8] tracking-tighter leading-none">{t.app_name}</h1>
-                <p className="text-sm md:text-4xl text-[#d4af37] font-medium tracking-wide mt-2 md:mt-6">{t.tagline}</p>
-              </div>
-
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-10">
-                {[ {id:'quran', i:'📖'}, {id:'hadith', i:'📚'}, {id:'scholar', i:'👨‍🏫'}, {id:'tools', i:'📜'} ].map(item => (
-                  <button key={item.id} onClick={() => setActiveTab(item.id as any)} className="bg-[#121212] p-6 md:p-14 rounded-3xl md:rounded-[5rem] border border-white/5 hover:border-[#d4af37] transition-all group active:scale-95 shadow-xl">
-                    <div className="text-4xl md:text-7xl mb-4 md:mb-6">{item.i}</div>
-                    <h3 className="text-sm md:text-3xl font-black group-hover:text-[#d4af37]">{(t as any)[item.id]}</h3>
-                  </button>
-                ))}
+              <div className="text-center py-24 relative">
+                <div className="absolute inset-0 opacity-[0.05] pointer-events-none flex items-center justify-center text-[25rem] font-black select-none">🕋</div>
+                <h1 className="text-9xl font-black text-white leading-none drop-shadow-2xl">المعرفہ</h1>
+                <p className="text-3xl text-[#d4af37] font-light mt-8 tracking-[0.5em] uppercase">فقہی و علمی سنگم</p>
               </div>
             </div>
           )}
 
           {activeTab === 'quran' && (
-            <div className="max-w-7xl mx-auto space-y-8 md:space-y-16">
+            <div className="max-w-7xl mx-auto animate-in">
                {!currentContent ? (
-                 <div className="grid grid-cols-2 md:grid-cols-5 gap-4 md:gap-8">
-                   <div className="col-span-full flex justify-center space-x-3 md:space-x-6 space-x-reverse mb-6 md:mb-14">
-                      <button onClick={() => setViewMode('surah')} className={`px-6 md:px-14 py-3 md:py-5 rounded-full font-black text-xs md:text-sm border-2 transition-all ${viewMode === 'surah' ? 'bg-[#d4af37] text-black border-[#d4af37]' : 'border-white/10 text-slate-500'}`}>{t.surah_title}</button>
-                      <button onClick={() => setViewMode('juz')} className={`px-6 md:px-14 py-3 md:py-5 rounded-full font-black text-xs md:text-sm border-2 transition-all ${viewMode === 'juz' ? 'bg-[#d4af37] text-black border-[#d4af37]' : 'border-white/10 text-slate-500'}`}>{t.juz_title}</button>
-                   </div>
-                   {(viewMode === 'surah' ? surahs : PARA_NAMES_UR).map((s: any, i: number) => {
-                     const num = viewMode === 'surah' ? s.number : i + 1;
-                     const name = viewMode === 'surah' ? s.name : (lang === 'ur' ? s : PARA_NAMES_EN[i]);
-                     return (
-                       <button key={i} onClick={() => loadContent(viewMode as any, num)} className="bg-[#121212] p-4 md:p-10 rounded-2xl md:rounded-[2.5rem] border border-[#d4af37]/10 hover:border-[#d4af37] text-center shadow-xl">
-                         <span className="text-xl md:text-4xl font-serif font-black text-[#d4af37] block">{name}</span>
-                         <span className="text-[8px] md:text-[10px] text-slate-500 font-black mt-2 md:mt-5 block uppercase">{viewMode} {num}</span>
-                       </button>
-                     );
-                   })}
+                 <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-6">
+                    {surahList.map(s => <button key={s.number} onClick={() => loadQuran('surah', s.number)} className="bg-[#121212]/80 p-10 rounded-[3rem] border border-white/10 hover:border-[#d4af37] text-center transition-all hover:scale-105 shadow-xl"><span className="text-4xl font-bold text-[#d4af37] block mb-2">{s.name}</span><span className="text-[10px] opacity-40 uppercase tracking-widest font-black text-[#d4af37]">نمبر {s.number}</span></button>)}
                  </div>
                ) : (
-                 <div className="bg-[#fefce8] text-black rounded-3xl md:rounded-[5rem] p-4 md:p-16 shadow-2xl" dir="rtl">
-                    <div className="flex justify-between items-center mb-10 md:mb-24 border-b-2 md:border-b-4 border-black/5 pb-6 md:pb-16">
-                       <button onClick={() => setCurrentContent(null)} className="text-[#9a3412] font-black text-[10px] md:text-sm uppercase tracking-widest">{t.back}</button>
-                       <div className="text-center">
-                          <h2 className="text-3xl md:text-8xl font-serif font-black text-[#022c22]">{currentContent.name}</h2>
-                          <p className="text-[8px] md:text-xs font-black uppercase tracking-[0.3em] text-[#9a3412] mt-2">{sect} Edition</p>
+                 <div className="bg-[#000d0a] text-[#fefce8] rounded-[5rem] p-12 md:p-24 shadow-[0_40px_100px_#000b] relative min-h-screen border-2 border-[#d4af37]/10">
+                    {/* Sticky Playback Bar */}
+                    <div className="sticky top-8 z-50 bg-[#011a15]/95 backdrop-blur-3xl p-8 rounded-[3rem] border border-[#d4af37]/40 flex flex-wrap gap-8 items-center justify-center mb-16 shadow-[0_20px_60px_#000e]">
+                       <div className="flex flex-col gap-2">
+                         <span className="text-[9px] font-black text-[#d4af37] uppercase tracking-widest">انتخابِ قاری</span>
+                         <select value={selectedQari} onChange={e => setSelectedQari(e.target.value)} className="bg-black text-[#d4af37] text-xs px-6 py-2.5 rounded-full outline-none font-black shadow-lg border border-white/10">
+                            {QARI_LIST.map(q => <option key={q.id} value={q.id}>{q.name}</option>)}
+                         </select>
                        </div>
-                       <select value={selectedQari} onChange={e => setSelectedQari(e.target.value)} className="bg-transparent font-black text-[9px] md:text-sm outline-none cursor-pointer">
-                          {QARIS.map(q => <option key={q.id} value={q.id}>{q.name}</option>)}
-                       </select>
+                       <div className="flex flex-col gap-2">
+                         <span className="text-[9px] font-black text-[#d4af37] uppercase tracking-widest">تلاوت کا طریقہ</span>
+                         <div className="flex bg-black/60 rounded-full p-1.5 border border-white/10 shadow-inner">
+                            <button onClick={() => setRecitationMode('single')} className={`px-6 py-2 rounded-full text-[10px] font-black transition-all ${recitationMode === 'single' ? 'bg-[#d4af37] text-black shadow-md' : 'text-slate-400'}`}>آیت</button>
+                            <button onClick={() => setRecitationMode('repeat')} className={`px-6 py-2 rounded-full text-[10px] font-black transition-all ${recitationMode === 'repeat' ? 'bg-[#d4af37] text-black shadow-md' : 'text-slate-400'}`}>تکرار</button>
+                            <button onClick={() => setRecitationMode('auto')} className={`px-6 py-2 rounded-full text-[10px] font-black transition-all ${recitationMode === 'auto' ? 'bg-[#d4af37] text-black shadow-md' : 'text-slate-400'}`}>مسلسل</button>
+                         </div>
+                       </div>
+                       
+                       {/* Volume Control */}
+                       <div className="flex flex-col gap-2 min-w-[120px]">
+                         <span className="text-[9px] font-black text-[#d4af37] uppercase tracking-widest flex items-center gap-2">آواز (Volume) <span className="opacity-40">{Math.round(volume * 100)}%</span></span>
+                         <div className="flex items-center gap-3">
+                           <span className="text-xs">🔈</span>
+                           <input 
+                              type="range" 
+                              min="0" 
+                              max="1" 
+                              step="0.05" 
+                              value={volume} 
+                              onChange={(e) => setVolume(parseFloat(e.target.value))}
+                              className="w-full accent-[#d4af37] h-1.5 bg-white/10 rounded-full cursor-pointer appearance-none transition-all hover:bg-white/20"
+                           />
+                           <span className="text-xs">🔊</span>
+                         </div>
+                       </div>
+
+                       <div className="flex gap-4 self-end">
+                          <button onClick={stopAudio} className="bg-red-600 text-white px-10 py-3.5 rounded-full text-[10px] font-black hover:bg-red-700 transition-all shadow-xl hover:scale-105 active:scale-95">تلاوت روکیں</button>
+                          <button onClick={() => setCurrentContent(null)} className="bg-white text-black px-12 py-3.5 rounded-full text-[10px] font-black hover:bg-slate-200 transition-all shadow-xl hover:scale-105 active:scale-95">واپس فہرست</button>
+                       </div>
                     </div>
-                    <div className="space-y-12 md:space-y-16">
-                       {ayahs[0]?.ayahs.map((ayah: any, idx: number) => (
-                         <div key={idx} className="p-6 md:p-16 rounded-3xl md:rounded-[4.5rem] border-2 border-black/5 shadow-xl bg-white flex flex-col gap-6 md:gap-10">
-                            <div className="flex flex-col lg:flex-row gap-6 md:gap-12 items-start">
-                               <div className="flex flex-row md:flex-col items-center space-x-4 md:space-x-0 md:space-y-6 w-full md:w-auto shrink-0 border-b md:border-b-0 pb-4 md:pb-0">
-                                  <div className="w-10 h-10 md:w-20 md:h-20 rounded-full bg-[#022c22] text-[#fefce8] flex items-center justify-center font-black text-sm md:text-2xl shadow-xl">{ayah.numberInSurah}</div>
-                                  <button onClick={() => playRecitation(ayah.number)} className={`w-10 h-10 md:w-16 md:h-16 rounded-full flex items-center justify-center text-white ${playingAyah === ayah.number ? 'bg-emerald-600 animate-pulse' : 'bg-[#9a3412]'}`}>{playingAyah === ayah.number ? "⏸" : "▶"}</button>
-                                  <button onClick={() => explainAyah(ayah)} className="text-[8px] md:text-[10px] font-black uppercase text-[#9a3412] border border-[#9a3412] px-3 md:px-5 py-1 md:py-2 rounded-full">Tafsir</button>
+                    
+                    {/* Quran Display Area */}
+                    <div className="space-y-48">
+                       {ayahData.arabic.map((ayah, i) => (
+                         <div 
+                            key={i} 
+                            ref={el => ayahRefs.current[ayah.number] = el}
+                            className={`group relative p-16 rounded-[4rem] transition-all duration-1000 border-2 ${playingAyah === ayah.number ? 'bg-[#001f19] border-[#d4af37] shadow-[0_50px_100px_rgba(212,175,55,0.4)] scale-100' : 'bg-transparent border-transparent hover:bg-white/5'}`}
+                          >
+                            {/* Detailed Highlighting for the ACTIVE verse */}
+                            {playingAyah === ayah.number && (
+                               <div className="absolute inset-0 bg-gradient-to-l from-[#d4af37]/10 via-[#d4af37]/5 to-transparent rounded-[4rem] pointer-events-none border-l-8 border-[#ffd700] ring-4 ring-[#ffd700]/20"></div>
+                            )}
+
+                            {/* Arabic Verse Container (Isolated and sized correctly) */}
+                            <div className="flex items-start justify-between mb-28 relative z-10">
+                               <div className="flex flex-col items-center justify-center gap-6 pt-10 min-w-[70px]">
+                                 <div className={`w-6 h-6 rounded-full transition-all duration-500 ${playingAyah === ayah.number ? 'bg-[#ffd700] shadow-[0_0_30px_#ffd700] animate-pulse scale-125' : 'bg-white/10'}`}></div>
+                                 <span className={`text-2xl font-black transition-all duration-500 ${playingAyah === ayah.number ? 'text-[#ffd700] scale-125' : 'text-white/20'}`}>{ayah.numberInSurah || ayah.number}</span>
                                </div>
-                               <div className="flex-1 w-full space-y-8 overflow-hidden">
-                                  <div className="text-right pb-6 border-b-2 border-black/5">
-                                     <p className="text-2xl md:text-4xl leading-[2.6] font-serif text-black font-bold">{ayah.text}</p>
-                                  </div>
-                                  <div className="flex flex-col space-y-8">
-                                     <div className="bg-[#9a3412]/5 p-6 rounded-2xl border-r-8 border-[#9a3412] text-left" dir="ltr">
-                                        <span className="text-[8px] md:text-[9px] font-black text-[#9a3412] uppercase block mb-2">English Scholarly Interpretation</span>
-                                        <p className="text-sm md:text-lg italic leading-relaxed">"{ayahs[1].ayahs[idx].text}"</p>
-                                     </div>
-                                     <div className="bg-[#022c22]/5 p-6 rounded-2xl border-r-8 border-[#022c22] text-right" dir="rtl">
-                                        <span className="text-[8px] md:text-[9px] font-black text-[#022c22] uppercase block mb-2">اردو علمی ترجمہ (پاکستانی علماء)</span>
-                                        <p className="text-xl md:text-3xl text-[#022c22] leading-[2.6] font-bold font-urdu">{ayahs[2].ayahs[idx].text}</p>
-                                     </div>
-                                  </div>
+                               <div className={`flex-1 text-right overflow-hidden pr-10 rounded-[3rem] transition-all duration-700 ${playingAyah === ayah.number ? 'bg-black/40 py-8 shadow-2xl' : 'py-2'}`}>
+                                  {/* REDUCED SIZE Arabic text with explicit line spacing */}
+                                  <p 
+                                    className={`text-4xl md:text-6xl font-bold leading-[3.6] quran-text select-all transition-all duration-700 block px-6 ${
+                                      playingAyah === ayah.number 
+                                      ? 'text-[#ffd700] drop-shadow-[0_4px_15px_rgba(255,215,0,0.8)]' 
+                                      : 'text-[#d4af37] opacity-60'
+                                    }`}
+                                    style={{ direction: 'rtl', wordSpacing: '0.2em' }}
+                                  >
+                                    {ayah.text}
+                                  </p>
                                </div>
                             </div>
+                            
+                            {/* Urdu Translation Container (Clearly separated by gutter) */}
+                            <div className={`p-16 bg-black/70 rounded-[3.5rem] border-r-[20px] transition-all duration-700 relative z-10 shadow-2xl mt-12 ${
+                              playingAyah === ayah.number ? 'border-[#ffd700] bg-black/90 translate-y-[-4px]' : 'border-white/5 opacity-40'
+                            }`}>
+                               <p className={`text-2xl md:text-4xl font-bold leading-[2.8] urdu-justify transition-all duration-700 ${
+                                 playingAyah === ayah.number ? 'text-[#fefce8] drop-shadow-sm' : 'text-slate-400'
+                               }`}>
+                                  {ayahData.urdu[i]?.text}
+                               </p>
+                            </div>
+                            
+                            {/* Verse Controls */}
+                            <div className="flex justify-between items-center px-10 mt-20 relative z-10">
+                               <div className="flex items-center gap-10">
+                                  <button onClick={() => playAyah(ayah.number)} className={`w-32 h-32 rounded-full flex items-center justify-center text-6xl transition-all duration-500 shadow-2xl ${playingAyah === ayah.number ? 'bg-red-600 text-white animate-pulse' : 'bg-[#d4af37] text-black hover:scale-110 active:scale-90 ring-4 ring-white/5'}`}>
+                                     {playingAyah === ayah.number ? '⬛' : '▶'}
+                                  </button>
+                                  {playingAyah === ayah.number && (
+                                     <div className="flex flex-col gap-2">
+                                        <div className="flex gap-2">
+                                          {[1,2,3,4].map(j => <div key={j} className="w-2 h-8 bg-[#ffd700] rounded-full animate-bar" style={{ animationDelay: `${j * 0.15}s` }}></div>)}
+                                        </div>
+                                        <span className="text-[14px] font-black text-[#ffd700] uppercase tracking-widest bg-black/40 px-4 py-1 rounded-full border border-[#ffd700]/20">تلاوت: {selectedQari.split('.')[1]}</span>
+                                     </div>
+                                  )}
+                               </div>
+                               <button onClick={() => handleAI('tafseer', '', ayah.number)} className="bg-[#011a15] text-[#d4af37] px-20 py-8 rounded-[3.5rem] text-md font-black hover:bg-black transition-all border-2 border-[#d4af37]/40 shadow-2xl hover:scale-105 uppercase tracking-[0.3em] active:scale-95">علمی و فقہی تفسیر</button>
+                            </div>
+                            
+                            {/* AI Tafseer Section */}
+                            {tafseers[ayah.number] && (
+                              <div className="mt-16 p-20 bg-[#001a15] text-[#fefce8] rounded-[4.5rem] border-4 border-[#d4af37]/50 text-3xl leading-[2.8] urdu-justify shadow-[0_50px_100px_#000] animate-in relative overflow-hidden border-t-8 border-t-[#ffd700]">
+                                 <div className="absolute top-0 right-0 p-10 opacity-5 pointer-events-none text-[20rem]">📖</div>
+                                 <span className="block text-[14px] text-[#ffd700] font-black uppercase tracking-[0.8em] mb-12 border-b-2 border-[#d4af37]/30 pb-6">تحقیقی تجزیہ: فقہ {fiqh}</span>
+                                 <div className="relative z-10 whitespace-pre-wrap">{tafseers[ayah.number]}</div>
+                              </div>
+                            )}
                          </div>
                        ))}
                     </div>
@@ -412,133 +558,220 @@ const AlMarifaApp = () => {
             </div>
           )}
 
-          {activeTab === 'scholar' && (
-            <div className="h-full flex flex-col max-w-4xl mx-auto">
-               <div className="flex-1 overflow-y-auto space-y-6 pb-32 custom-scrollbar">
-                  {chatMessages.map((msg, i) => (
-                    <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'} animate-in`}>
-                       <div className={`max-w-[90%] md:max-w-[85%] p-6 md:p-12 rounded-3xl md:rounded-[4rem] ${msg.role === 'user' ? 'bg-[#9a3412] text-white' : 'bg-[#0b1c18] border border-[#d4af37]/20 text-[#fefce8]'}`}>
-                          <p className="text-base md:text-2xl font-serif leading-relaxed whitespace-pre-wrap">{msg.text}</p>
-                       </div>
-                    </div>
-                  ))}
+          {['scholar', 'hadith', 'taleem', 'wazaif'].includes(activeTab) && (
+            <div className="max-w-6xl mx-auto space-y-20 animate-in">
+               <div className="text-center">
+                  <h2 className="text-8xl font-black mb-10 tracking-tighter drop-shadow-xl capitalize text-white">{(activeTab)}</h2>
+                  <p className="text-xl opacity-60 max-w-2xl mx-auto leading-relaxed text-[#fefce8]">طویل روایات، قصص الانبیاء اور پیچیدہ فقہی مسائل پر مستند مآخذ کی روشنی میں تحقیق۔</p>
                </div>
-               <div className="fixed bottom-20 md:bottom-12 left-0 right-0 md:left-24 px-4 md:px-12 flex justify-center z-40">
-                  <form onSubmit={e => { e.preventDefault(); handleAIQuery(chatInput, 'scholar'); setChatInput(''); }} className="w-full max-w-4xl bg-[#121212] p-2 rounded-full border border-[#d4af37]/40 flex shadow-2xl">
-                     <input type="text" value={chatInput} onChange={e => setChatInput(e.target.value)} placeholder="Submit scholarly inquiry..." className="flex-1 bg-transparent px-4 md:px-10 text-sm md:text-xl outline-none text-white font-serif"/>
-                     <button type="submit" className="bg-[#9a3412] w-12 h-12 md:w-16 md:h-16 rounded-full flex items-center justify-center text-white">🚀</button>
-                  </form>
+               
+               <div className="max-w-4xl mx-auto space-y-8">
+                  <textarea 
+                      value={queries[activeTab] || ''} 
+                      onChange={e => setQueries({...queries, [activeTab]: e.target.value})} 
+                      placeholder="اپنی طویل روایت یا سوال یہاں درج کریں..." 
+                      className="w-full bg-[#121212]/90 min-h-[400px] p-12 rounded-[4rem] border-2 border-[#d4af37]/20 text-3xl outline-none focus:border-[#d4af37]/60 shadow-[0_30px_60px_#000b] custom-scrollbar leading-relaxed text-right placeholder:opacity-20 text-white" 
+                  />
+                  <div className="flex justify-between items-center px-6">
+                     <div className="flex gap-4">
+                        <button onClick={() => handleAI(activeTab, queries[activeTab])} className="bg-[#d4af37] text-black px-24 py-10 rounded-[3rem] font-black shadow-2xl hover:scale-105 active:scale-95 transition-all text-2xl tracking-[0.2em] uppercase">تحقیق کریں (AI SEARCH)</button>
+                        <div className={`p-4 rounded-3xl border-2 transition-all shadow-xl flex items-center gap-4 ${selectedFile ? 'bg-emerald-600 border-emerald-400' : 'bg-black/60 border-white/10 text-[#d4af37]'}`}>
+                           <span className="text-4xl cursor-pointer" onClick={() => document.getElementById('file-in')?.click()}>📎</span>
+                           <input id="file-in" type="file" className="hidden" onChange={(e) => {
+                             const f = e.target.files?.[0]; if(f) {
+                               const r = new FileReader(); r.onloadend = () => setSelectedFile({data: (r.result as string).split(',')[1], mimeType: f.type, name: f.name});
+                               r.readAsDataURL(f);
+                             }
+                           }} />
+                           {selectedFile && <span className="text-xs font-black uppercase tracking-widest text-[#d4af37]">{selectedFile.name.slice(0, 10)}...</span>}
+                        </div>
+                     </div>
+                  </div>
                </div>
-            </div>
-          )}
 
-          {activeTab === 'tools' && (
-            <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-12 animate-in pb-20">
-               <div className="bg-[#0b1c18] p-8 md:p-16 rounded-3xl md:rounded-[5rem] border-2 border-[#d4af37]/20 shadow-2xl manuscript-card text-center">
-                  <h2 className="text-3xl md:text-6xl font-serif font-black mb-6">{t.taqreer}</h2>
-                  <p className="opacity-60 mb-8 italic text-sm md:text-xl">{t.report_desc}</p>
-                  <button onClick={() => handleAIQuery('', 'report')} className="w-full bg-[#d4af37] text-black py-4 md:py-8 rounded-full font-black text-sm md:text-2xl">{t.report_btn}</button>
-               </div>
-               <div className="bg-[#121212] p-8 md:p-16 rounded-3xl md:rounded-[5rem] border-2 border-[#9a3412]/20 text-center">
-                  <h2 className="text-3xl md:text-6xl font-serif font-black mb-6">{t.method_label}</h2>
-                  <p className="opacity-60 mb-8 italic text-sm md:text-xl">{t.method_desc}</p>
-                  <button onClick={() => handleAIQuery('', 'salahMethod')} className="w-full bg-[#9a3412] text-white py-4 md:py-8 rounded-full font-black text-sm md:text-2xl">View Namaz Method</button>
-               </div>
-               <div className="bg-[#022c22]/30 p-8 md:p-16 rounded-3xl md:rounded-[5rem] border-2 border-[#d4af37]/20 text-center">
-                  <h2 className="text-3xl md:text-6xl font-serif font-black mb-10">{t.namaz}</h2>
-                  {namazTimes ? (
-                    <div className="grid grid-cols-2 gap-4 md:gap-10">
-                       {['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'].map(name => (
-                         <div key={name} className="bg-black/60 p-6 md:p-10 rounded-2xl flex flex-col items-center">
-                            <span className="text-[9px] md:text-xs font-black text-[#d4af37] uppercase mb-2">{(t.namaz_labels as any)[name]}</span>
-                            <span className="text-2xl md:text-5xl font-black">{namazTimes[name]}</span>
-                         </div>
-                       ))}
-                    </div>
-                  ) : <div>Syncing local base...</div>}
-               </div>
-               <div className="bg-[#121212] p-8 md:p-16 rounded-3xl md:rounded-[5rem] border-2 border-white/5 text-center">
-                  <h2 className="text-3xl md:text-6xl font-serif font-black mb-6">{t.history_label}</h2>
-                  <button onClick={() => setExpandedView('history')} className="w-full bg-white text-black py-4 md:py-8 rounded-full font-black text-sm md:text-2xl">Review Archives</button>
-               </div>
-            </div>
-          )}
-        </main>
-
-        <footer className="bg-[#021a15] border-t border-[#d4af37]/20 p-4 md:p-6 text-center z-20 shadow-2xl">
-           <p className="max-w-4xl mx-auto text-[9px] md:text-[11px] text-slate-500 font-bold uppercase tracking-widest">{t.disclaimer}</p>
-        </footer>
-      </div>
-
-      {/* --- Overlays --- */}
-      {expandedView !== 'none' && (
-        <div className="fixed inset-0 z-50 bg-[#050505] flex flex-col animate-in">
-           <header className="bg-[#022c22] border-b border-[#d4af37]/20 p-6 flex justify-between items-center px-6 md:px-16">
-              <button onClick={() => setExpandedView('none')} className="bg-[#d4af37] text-black px-6 py-2 rounded-full font-black text-[10px] md:text-xs uppercase">{t.back}</button>
-              <h2 className="text-xl md:text-4xl font-serif font-black text-[#d4af37]">{expandedView.toUpperCase()}</h2>
-           </header>
-           <div className="flex-1 overflow-y-auto p-4 md:p-24 flex justify-center">
-              <div className="w-full max-w-6xl bg-[#fefce8] text-black rounded-3xl md:rounded-[5rem] p-6 md:p-24 shadow-2xl manuscript-card border-4 border-[#d4af37]/30">
-                 {expandedView === 'qibla' && (
-                   <div className="flex flex-col items-center justify-center py-10">
-                      <div className="relative w-64 h-64 md:w-96 md:h-96 rounded-full border-[12px] md:border-[24px] border-[#d4af37] flex items-center justify-center bg-[#0b1c18]">
-                         <div className="absolute inset-0 rounded-full flex items-center justify-center transition-transform duration-500" style={{transform: `rotate(${-deviceHeading}deg)`}}>
-                            <span className="absolute top-6 font-black text-[#d4af37] text-xl md:text-3xl">N</span>
-                         </div>
-                         <div className="absolute w-1 h-[80%] flex flex-col items-center transition-transform duration-1000" style={{transform: `rotate(${(qiblaDegree || 0) - deviceHeading}deg)`}}>
-                            <div className="w-16 h-16 md:w-24 md:h-24 bg-[#9a3412] rounded-full flex items-center justify-center text-white shadow-2xl border-4 border-white -mt-10 relative z-20">
-                               <span className="text-2xl md:text-4xl">🕋</span>
+               <div className="space-y-16">
+                 {history[activeTab]?.map((item, idx) => (
+                   <div key={idx} className="space-y-8">
+                      <div className="bg-[#1a1a1a]/80 p-10 rounded-[3.5rem] border border-white/10 w-fit ml-auto max-w-[90%] shadow-2xl backdrop-blur-md text-right"><p className="text-2xl font-bold opacity-80 text-[#fefce8]">{item.q}</p></div>
+                      <div className="bg-[#02211b]/95 p-16 md:p-24 rounded-[5rem] border-2 border-[#d4af37]/50 shadow-[0_50px_100px_rgba(0,0,0,0.6)] leading-[2.5] text-3xl urdu-justify backdrop-blur-3xl relative text-[#fefce8]">
+                        {item.a}
+                        {item.sources && item.sources.length > 0 && (
+                          <div className="mt-12 pt-12 border-t border-[#d4af37]/20">
+                            <h5 className="text-[10px] font-black uppercase tracking-[0.5em] text-[#d4af37] mb-6">علمی مآخذ (Grounding Sources)</h5>
+                            <div className="flex flex-wrap gap-4">
+                              {item.sources.map((c: any, ci: number) => c.web && (
+                                <a key={ci} href={c.web.uri} target="_blank" rel="noopener noreferrer" className="bg-white/5 border border-white/10 px-6 py-3 rounded-full text-xs font-black text-[#d4af37] hover:bg-white/10 transition-all">🔗 {c.web.title || 'Source'}</a>
+                              ))}
                             </div>
-                            <div className="flex-1 w-1 bg-[#d4af37]"></div>
-                         </div>
-                      </div>
-                      <div className="mt-12 text-center space-y-4">
-                         <p className="text-4xl md:text-7xl font-serif font-black text-[#9a3412]">{Math.round(qiblaDegree || 0)}° Bearing</p>
-                         <p className="text-sm md:text-xl opacity-60 font-medium italic">Station: {cityName}</p>
+                          </div>
+                        )}
                       </div>
                    </div>
-                 )}
-                 {expandedView === 'salahMethod' && <div className="font-serif text-xl md:text-4xl leading-relaxed whitespace-pre-wrap">{salahMethodResult}</div>}
-                 {expandedView === 'report' && <div className="font-serif text-xl md:text-4xl leading-relaxed whitespace-pre-wrap">{reportResult}</div>}
-                 {expandedView === 'history' && (
-                    <div className="space-y-6">
-                       <h2 className="text-4xl md:text-6xl font-serif font-black text-center mb-10">{t.history_label}</h2>
-                       {history.length > 0 ? history.map((h, i) => (
-                          <div key={i} className="bg-black/5 p-6 rounded-2xl border-b-2 border-black/10 flex justify-between items-center">
-                             <div className="flex flex-col">
-                                <span className="text-[10px] font-black text-[#9a3412] uppercase mb-1">{h.type}</span>
-                                <p className="text-base md:text-2xl font-serif italic">"{h.detail}"</p>
-                             </div>
-                          </div>
-                       )) : <p className="text-center opacity-40">No records found.</p>}
-                    </div>
-                 )}
-              </div>
-           </div>
-        </div>
-      )}
+                 ))}
+               </div>
+            </div>
+          )}
 
-      {loading && (activeTab !== 'scholar') && (
-        <div className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-xl flex flex-col items-center justify-center text-center">
-           <div className="w-20 h-20 md:w-32 md:h-32 border-[8px] md:border-[12px] border-[#d4af37]/20 border-t-[#d4af37] rounded-full animate-spin mb-10"></div>
-           <p className="text-2xl md:text-4xl font-serif font-black text-[#d4af37] animate-pulse uppercase tracking-[0.5em]">{t.loading}</p>
+          {activeTab === 'halls' && (
+            <div className="max-w-7xl mx-auto h-full animate-in">
+              {!activeHall ? (
+                <div className="flex flex-col items-center justify-center min-h-[65vh] space-y-12 p-20 bg-[#011a15]/80 backdrop-blur-md rounded-[6rem] border-2 border-[#d4af37]/30 shadow-2xl text-center">
+                   <div className="text-9xl mb-10">🏛️</div>
+                   <h2 className="text-8xl font-black tracking-tighter drop-shadow-2xl text-white">محفلِ علم و مذاکرہ</h2>
+                   <p className="opacity-40 max-w-2xl mx-auto text-2xl leading-relaxed text-[#fefce8]">براہِ راست علمی مجالس، مذاکرے اور آن لائن فقہی سوال و جواب۔</p>
+                   <button onClick={startHall} className="bg-[#d4af37] text-black px-20 py-8 rounded-full text-3xl font-black shadow-2xl hover:scale-110 active:scale-95 transition-all uppercase tracking-[0.2em]">محفل کا آغاز کریں</button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 lg:grid-cols-4 gap-10 h-[80vh]">
+                   <div className="lg:col-span-3 flex flex-col space-y-8">
+                      <div className="flex-1 bg-black rounded-[5rem] overflow-hidden border-4 border-[#d4af37]/40 relative group shadow-[0_60px_120px_#000b]">
+                         <video ref={videoRef} autoPlay playsInline className={`w-full h-full object-cover ${!videoEnabled ? 'opacity-0' : 'opacity-100'}`} />
+                         {!videoEnabled && (
+                            <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#011a15] backdrop-blur-3xl">
+                               <span className="text-4xl font-black text-[#d4af37]/30 tracking-[0.4em] uppercase">کیمرہ بند ہے</span>
+                            </div>
+                         )}
+                         <div className="absolute top-12 inset-x-12 flex justify-between items-start z-10">
+                            <div className="flex gap-6">
+                               <div className="bg-black/60 backdrop-blur-2xl border border-white/15 text-white px-8 py-4 rounded-[2rem] text-xs font-black flex items-center gap-4 shadow-2xl">
+                                  <span className="w-3.5 h-3.5 bg-red-600 rounded-full animate-ping"></span> براہِ راست (LIVE)
+                               </div>
+                               {isRecording && <div className="bg-red-600 text-white px-8 py-4 rounded-[2rem] text-xs font-black flex items-center gap-4 animate-pulse">● ریکارڈنگ (REC)</div>}
+                            </div>
+                            <div className="bg-[#d4af37] text-black px-8 py-4 rounded-[2rem] text-xs font-black shadow-2xl uppercase tracking-[0.2em]">منتظم (Moderator)</div>
+                         </div>
+                         <div className="absolute top-36 left-12 w-72 space-y-6 opacity-0 group-hover:opacity-100 transition-all duration-700">
+                            <div className="bg-black/80 backdrop-blur-3xl p-8 rounded-[3rem] border border-[#d4af37]/40 shadow-2xl">
+                               <button onClick={() => setHallMessages(prev => [...prev, {user: "سسٹم", text: "تمام شرکاء کو میوٹ کر دیا گیا ہے۔", time: "ابھی", role: "system"}])} className="w-full py-4 rounded-[1.5rem] bg-red-600/20 text-red-500 border border-red-500/50 text-[10px] font-black mb-4">سب کو میوٹ کریں (Mute All)</button>
+                               <button onClick={() => setIsRecording(!isRecording)} className={`w-full py-4 rounded-[1.5rem] text-[10px] font-black border ${isRecording ? 'bg-white text-black' : 'bg-white/5 text-white'}`}>{isRecording ? 'ریکارڈنگ روکیں' : 'ریکارڈنگ شروع کریں'}</button>
+                            </div>
+                         </div>
+                         <div className="absolute bottom-16 left-1/2 -translate-x-1/2 flex items-center gap-12 p-8 bg-black/70 backdrop-blur-3xl border border-white/20 rounded-[4rem] opacity-0 group-hover:opacity-100 transition-all duration-700">
+                            <button onClick={toggleMic} className={`w-24 h-24 rounded-full flex items-center justify-center text-4xl shadow-2xl ${!micEnabled ? 'bg-red-600 text-white' : 'bg-white/10 text-[#d4af37]'}`}>{micEnabled ? '🎙️' : '🔇'}</button>
+                            <button onClick={toggleVideo} className={`w-24 h-24 rounded-full flex items-center justify-center text-4xl shadow-2xl ${!videoEnabled ? 'bg-red-600 text-white' : 'bg-white/10 text-[#d4af37]'}`}>{videoEnabled ? '📹' : '📵'}</button>
+                            <button onClick={stopHall} className="w-24 h-24 rounded-full flex items-center justify-center text-4xl bg-red-600 text-white shadow-2xl border-4 border-white/20">🔚</button>
+                         </div>
+                         {micEnabled && (
+                            <div className="absolute bottom-12 right-12 flex gap-1.5 items-end h-20 pointer-events-none">
+                               {[1,2,3,4,5,6].map(i => <div key={i} className="w-2.5 bg-[#d4af37] rounded-full animate-bar" style={{ animationDelay: `${i * 0.1}s`, height: `${30 + Math.random() * 70}%` }}></div>)}
+                            </div>
+                         )}
+                      </div>
+                      <div className="bg-[#02211b]/90 p-10 rounded-[4rem] border border-[#d4af37]/30 shadow-2xl flex justify-between items-center">
+                         <div className="flex-1"><h4 className="text-[#d4af37] font-black mb-3 text-[10px] uppercase tracking-[0.5em]">موضوع</h4><p className="text-3xl opacity-90 font-black text-white">طویل تاریخی روایات: فقہ {fiqh} کی روشنی میں علمی تجزیہ</p></div>
+                         <div className="bg-black/40 p-6 rounded-[2.5rem] border border-white/10 ml-8 min-w-[200px] text-center shadow-lg"><span className="text-[9px] block opacity-40 uppercase tracking-[0.3em] mb-2 font-black text-[#d4af37]">صدرِ مجلس</span><span className="text-xl font-black text-[#d4af37] tracking-tighter uppercase">{sect} / {fiqh}</span></div>
+                      </div>
+                   </div>
+
+                   <div className="flex flex-col bg-[#121212]/95 backdrop-blur-xl rounded-[5rem] border-2 border-white/10 overflow-hidden shadow-2xl">
+                      <div className="p-10 border-b border-white/10 bg-black/50 flex justify-between items-center"><h3 className="font-black text-sm uppercase text-[#d4af37] tracking-[0.2em]">گفتگو</h3><div className="flex -space-x-4 rtl:space-x-reverse">{[1,2,3].map(i => <div key={i} className="w-12 h-12 rounded-full border-[6px] border-[#121212] bg-[#02211b] flex items-center justify-center text-[#d4af37] font-black ring-2 ring-[#d4af37]/20 shadow-xl text-white">👤</div>)}</div></div>
+                      <div className="flex-1 overflow-y-auto p-10 space-y-10 custom-scrollbar">
+                         {hallMessages.map((m, i) => (
+                           <div key={i} className={`flex flex-col ${m.role === 'student' ? 'items-end' : 'items-start'}`}>
+                              <div className="flex items-center gap-4 mb-3">
+                                <span className={`text-[8px] px-4 py-1.5 rounded-full font-black uppercase border ${m.role === 'admin' ? 'bg-[#d4af37] text-black border-[#d4af37]' : 'bg-white/5 text-slate-400'}`}>{m.role === 'student' ? 'Participant' : m.role}</span>
+                                <span className={`text-xs font-black text-[#d4af37] uppercase flex items-center gap-2 ${m.isSpeaker ? 'text-white' : ''}`}>{m.user} {m.isSpeaker && <span className="text-red-500 animate-pulse text-lg">🎙️</span>}</span>
+                              </div>
+                              <div className={`p-8 rounded-[3rem] max-w-[95%] text-xl leading-relaxed shadow-2xl border ${m.role === 'system' ? 'bg-black/80 border-[#d4af37]/30 text-center w-full italic text-[#d4af37]' : m.role === 'admin' ? 'bg-[#02211b] text-white' : 'bg-[#1a1a1a]/80 text-slate-300'}`}>{m.text}</div>
+                              <span className="text-[9px] mt-3 opacity-20 tracking-[0.2em] font-mono font-black text-[#fefce8]">{m.time}</span>
+                           </div>
+                         ))}
+                         <div ref={chatEndRef} />
+                      </div>
+                      <div className="p-8 bg-black/60 border-t border-white/15 flex gap-4">
+                         <input value={chatInput} onChange={e => setChatInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && sendHallChat()} placeholder="سوال لکھیں..." className="flex-1 bg-black/50 border-2 border-white/10 rounded-[2.5rem] px-10 py-6 text-xl outline-none focus:border-[#d4af37]/60 transition-all placeholder:opacity-20 text-white" />
+                         <button onClick={sendHallChat} className="bg-[#d4af37] text-black w-20 h-20 rounded-[2.5rem] flex items-center justify-center font-black shadow-2xl text-3xl hover:scale-105 active:scale-90">🚀</button>
+                      </div>
+                   </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'qibla' && (
+            <div className="max-w-5xl mx-auto flex flex-col items-center justify-center animate-in min-h-[65vh] text-center space-y-16">
+              <h2 className="text-8xl font-black tracking-tighter drop-shadow-xl text-white">قبلہ نما (Qibla)</h2>
+              <div className="relative w-96 h-96 flex items-center justify-center group">
+                <div className="absolute inset-0 border-[8px] border-[#d4af37]/10 rounded-full bg-black/40 shadow-[0_0_100px_rgba(212,175,55,0.1)] group-hover:scale-105 transition-transform duration-1000"></div>
+                <div className="absolute inset-0 border-4 border-[#d4af37]/30 rounded-full" style={{ transform: `rotate(${-compassHeading}deg)` }}>
+                  <div className="absolute top-6 left-1/2 -translate-x-1/2 text-[#d4af37] font-black text-4xl drop-shadow-[0_0_10px_#d4af37]">N</div>
+                  <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-full flex items-center justify-center" style={{ transform: `rotate(${qiblaAngle}deg)` }}>
+                    <div className="absolute top-2 left-1/2 -translate-x-1/2 text-7xl filter drop-shadow-[0_0_20px_#d4af37]">🕋</div>
+                  </div>
+                </div>
+                <div className="relative z-10 w-2.5 h-48 bg-gradient-to-t from-transparent via-[#d4af37] to-[#d4af37] rounded-full shadow-[0_0_30px_#d4af3755]"></div>
+              </div>
+              <div className="bg-[#121212]/80 p-8 rounded-[3rem] border border-[#d4af37]/20 min-w-[280px] shadow-2xl backdrop-blur-md">
+                <span className="text-6xl font-black tracking-tighter text-white">{Math.round(qiblaAngle)}°</span>
+                <span className="block text-[10px] text-[#d4af37] font-black uppercase mt-4 tracking-[0.3em]">زاویہ مکہ مکرمہ</span>
+              </div>
+            </div>
+          )}
+
+        </main>
+      </div>
+
+      {loading && (
+        <div className="fixed inset-0 z-[600] bg-black/98 backdrop-blur-[40px] flex flex-col items-center justify-center text-center p-16">
+           <div className="w-40 h-40 border-[10px] border-[#d4af37]/10 border-t-[#d4af37] rounded-full animate-spin mb-12 shadow-[0_0_100px_rgba(212,175,55,0.25)]"></div>
+           <p className="text-5xl font-black text-[#d4af37] animate-pulse tracking-tighter mb-4">تحقیق جاری ہے...</p>
+           <p className="text-white/40 text-sm uppercase tracking-[0.8em] font-light italic">Deep Scholarly Research in Progress</p>
         </div>
       )}
 
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&display=swap');
-        @import url('https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400;700&display=swap');
-        .font-serif { font-family: 'Amiri', serif; }
-        .font-urdu { font-family: 'Noto Nastaliq Urdu', serif; line-height: 2.8; }
-        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: #d4af3730; border-radius: 20px; }
-        .manuscript-card { background-image: url('https://www.transparenttextures.com/patterns/old-map.png'); background-blend-mode: overlay; }
-        .animate-in { animation: fadeIn 0.6s both cubic-bezier(0.16, 1, 0.3, 1); }
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-        select { background-image: none !important; }
+        .urdu-text { font-family: 'Noto Nastaliq Urdu', serif; }
+        .quran-text { font-family: 'Amiri', serif; }
+        .urdu-justify { text-align: justify; text-justify: inter-word; line-height: 2.8; }
+        .custom-scrollbar::-webkit-scrollbar { width: 8px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #d4af3730; border-radius: 20px; background-clip: content-box; border: 2px solid transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #d4af3780; }
+        .animate-in { animation: fadeIn 1.2s both cubic-bezier(0.23, 1, 0.32, 1); }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(50px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes bar { 0%, 100% { height: 20%; } 50% { height: 100%; } }
+        .animate-bar { animation: bar 1s infinite ease-in-out; }
+        body { overscroll-behavior-y: contain; background: black; }
+        * { color-scheme: dark; }
+
+        /* Prevent Text Mixing */
+        .quran-text {
+          white-space: normal;
+          word-break: keep-all;
+          overflow-wrap: normal;
+          text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+          display: inline-block; /* Ensure consistent spacing */
+          width: 100%;
+        }
+
+        /* Responsive spacing for mobile */
+        @media (max-width: 768px) {
+           .quran-text { line-height: 2.8 !important; }
+        }
+
+        /* Custom Range Slider Styling */
+        input[type=range]::-webkit-slider-thumb {
+          -webkit-appearance: none;
+          height: 16px;
+          width: 16px;
+          border-radius: 50%;
+          background: #ffd700;
+          cursor: pointer;
+          box-shadow: 0 0 10px #ffd700;
+          margin-top: -6px;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+          width: 100%;
+          height: 4px;
+          cursor: pointer;
+          background: rgba(212, 175, 55, 0.2);
+          border-radius: 2px;
+        }
       `}</style>
     </div>
   );
 };
 
-createRoot(document.getElementById('root')!).render(<AlMarifaApp />);
+const rootNode = document.getElementById('root');
+if (rootNode) {
+  createRoot(rootNode).render(<AlMarifaApp />);
+}
